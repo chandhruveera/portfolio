@@ -9,14 +9,17 @@ const BAR = 64, UNITS = 17; // Header height in px; height of the device group i
 // Small screens: finds the space the text leaves free for the devices. If there is not enough,
 // the section becomes a plain list ("flat"), so text never sits on top of a device.
 function layout(root) {
-  root.classList.remove('flat');
+  root.classList.remove('flat'); root.style.removeProperty('--h');
   const vh = root.querySelector('.pin').clientHeight;
   const text = Math.max(...[...root.querySelectorAll('.copy')].map(c => c.lastElementChild.getBoundingClientRect().bottom - c.firstElementChild.getBoundingClientRect().top));
   const side = beside.matches, top = BAR + 10, bottom = side ? vh - 12 : vh - 24 - text - 12;
   const fits = small.matches ? !root.classList.contains('failed') && text <= vh - BAR - 24 && bottom - top >= 120 : text <= vh - 110;
   root.classList.toggle('flat', !fits);
   // Pixels per scene unit, then share the leftover height: a little above the devices, between them and the text, and below.
-  const vw = root.clientWidth, px = Math.min((bottom - top) / UNITS, vw * (side ? 0.38 : 0.94) / 19, vh / 36), free = side ? 0 : bottom - top - UNITS * px;
+  const vw = root.clientWidth, px = Math.min((bottom - top) / UNITS, vw * (side ? 0.38 : 0.94) / 19, vh / 36), need = top + UNITS * px + text + 130;
+  // Tall, wide screens (tablets, phones showing the desktop site): pin only the height the content needs, so no empty area is left.
+  const spare = small.matches && !side ? Math.max(0, vh - Math.round(need)) : 0, free = side ? 0 : bottom - spare - top - UNITS * px;
+  if (spare) root.style.setProperty('--h', `${vh - spare}px`);
   const center = side ? (top + bottom) / 2 : top + free * 0.2 + UNITS * px / 2;
   const under = Math.round(top + UNITS * px + free * 0.45 + 12); // Where the text starts in portrait; it scrolls away behind the devices.
   root.style.setProperty('--text', `${under}px`);
@@ -159,6 +162,7 @@ async function start(root, canvas) {
   const measure = () => {
     const room = layout(root); vw = canvas.clientWidth; vh = canvas.clientHeight; if (!vw) return;
     narrow = small.matches; side = narrow && room.side; under = room.under; tops = chapters.map(c => c.getBoundingClientRect().top + scrollY);
+    if (lite) ratio = Math.min(ratio, Math.sqrt(2e6 / (vw * vh))); // Cap the pixels drawn per frame.
     renderer.setPixelRatio(ratio); renderer.setSize(vw, vh, false); camera.aspect = vw / vh;
     let tall = Math.max(26.7, 28.7 * vh / vw); camera.position.set(0, 0, 0);
     if (narrow) { // Scale and shift the camera so the devices fill the free space: above the text, or beside it in landscape.
@@ -175,7 +179,7 @@ async function start(root, canvas) {
     if (idle && (skip = !skip)) return;
     const gap = now - last, dt = Math.min(gap / 1000, 0.05); last = now;
     // Lower the resolution a step if the phone cannot keep up while moving.
-    if (lite && !idle && gap < 250) { slow = Math.max(0, slow + (gap > 24 ? 1 : -1)); if (slow > 20 && ratio > 1.25) { slow = 0; ratio = Math.max(1.25, ratio - 0.25); renderer.setPixelRatio(ratio); } }
+    if (lite && !idle && gap < 250) { slow = Math.max(0, slow + (gap > 24 ? 1 : -1)); if (slow > 20 && ratio > (vw > 600 ? 1 : 1.25)) { slow = 0; ratio = Math.max(Math.min(ratio, vw > 600 ? 1 : 1.25), ratio - 0.25); renderer.setPixelRatio(ratio); } }
      time += dt; intro = Math.min(1, intro + dt / 1.7);
     p += (target() - p) * Math.min(1, dt * 7); mx += (tx - mx) * 0.06; my += (ty - my) * 0.06;
     if (!drag) { spin += vel; vel *= 0.93; const rest = Math.round(spin / (Math.PI * 2)) * Math.PI * 2; if (Math.abs(vel) < 0.02) spin += (rest - spin) * 0.045; }
