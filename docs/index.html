@@ -3,21 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f8efd4" />
+    <meta name="theme-color" content="#0b0c12" />
+    <script>
+      // Set the theme before the first paint: the visitor's saved choice, else the system setting.
+      (function () {
+        var saved; try { saved = localStorage.getItem('theme'); } catch (e) {}
+        var t = saved === 'light' || saved === 'dark' ? saved : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = t;
+        document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#fbfcfe' : '#0b0c12';
+      })();
+    </script>
     <title>Chandhru V, Senior iOS Engineer</title>
     <meta name="description" content="Senior iOS engineer in Chennai with 3.5+ years in Swift, SwiftUI and UIKit. Works on SchoolChimes, used by 200,000+ people across 900+ schools." />
     <meta property="og:type" content="profile" />
     <meta property="og:title" content="Chandhru V, Senior iOS Engineer" />
     <meta property="og:description" content="Swift, SwiftUI, UIKit. 200,000+ users, 900+ schools, 80–90% fewer crashes." />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='15' fill='%23dd8231'/><path d='M44 24a14 14 0 1 0 0 16' fill='none' stroke='white' stroke-width='8' stroke-linecap='round'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='15' fill='%233f63f0'/><path d='M44 24a14 14 0 1 0 0 16' fill='none' stroke='white' stroke-width='8' stroke-linecap='round'/></svg>" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <script type="application/ld+json">
     {"@context":"https://schema.org","@type":"Person","name":"Chandhru V","jobTitle":"Senior Software Engineer, iOS","email":"mailto:chandhru1506@gmail.com","address":{"@type":"PostalAddress","addressLocality":"Chennai","addressRegion":"Tamil Nadu","addressCountry":"IN"},"sameAs":["https://www.linkedin.com/in/chandhru-veeramalai-689215219"],"knowsAbout":["Swift","SwiftUI","UIKit","iOS","Firebase","Flutter"]}
     </script>
-    <script type="module" crossorigin src="./assets/index-C9Y3bw_F.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BQiNocB2.css">
+    <script type="module" crossorigin src="./assets/index-Vn40oN44.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B7ontqgZ.css">
   </head>
   <body>
     <div id="root"></div>

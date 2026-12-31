@@ -17,61 +17,47 @@ Education: Master of Science, St. Joseph's College, Tiruchirappalli (2023)
 Contact: ${me.email} | ${me.phone}
 LinkedIn: ${me.linkedin}`;
 
+// Headline numbers under the hero.
 export const facts = [
-  ['Role', 'Senior Software Engineer, iOS'],
-  ['Experience', '3.5+ years, all in mobile'],
-  ['Based in', 'Chennai, Tamil Nadu'],
-  ['Core stack', 'Swift, SwiftUI, UIKit, MVVM, Firebase'],
-  ['Industries', 'Education, healthcare, business tools'],
-  ['Recognition', 'Promoted to Senior within two years. Employee of the Month at Savyasasy.'],
+  { to: 200000, suffix: '+', label: 'people use the app I work on' },
+  { to: 900, suffix: '+', label: 'schools on SchoolChimes' },
+  { text: '80–90%', label: 'reduction in app crash rate' },
+  { to: 3.5, suffix: '+', label: 'years in mobile development' },
 ];
 
-export const work = [
-  {
-    id: 'mediyoga', name: 'MediYoga', kind: 'Three connected healthcare apps',
-    where: 'MacAppStudio, delivered to client',
-    text: 'Patients book and track appointments, doctors monitor patients, and front-office staff run the clinic day.',
-    points: [
-      'Delivered the Front Office iPad app end to end, from UI to API integration.',
-      'Built letter generation, digital signatures, patient status and payment modules.',
-      'Implemented registration, profile, appointment and push-notification flows.',
-    ],
-    tech: 'Swift, REST APIs, push notifications, iPad',
-  },
-  {
-    id: 'happy', name: 'Happy Testing', kind: 'Secure digital exam platform',
-    where: 'MacAppStudio, live in production',
-    text: 'Creates, conducts and evaluates online exams, backed by a FastAPI service.',
-    points: [
-      'Improved exam-submission reliability under high concurrent load.',
-      'Built exam creation, delivery and multi-level evaluation for MCQ and subjective papers.',
-      'Added exam history, analytics and evaluation dashboards for examiners.',
-    ],
-    tech: 'Swift, FastAPI, REST APIs',
-  },
-  {
-    id: 'flutter', name: 'Two Flutter tools', kind: 'Internal apps, designed and built solo',
-    where: 'Savyasasy, internal use',
-    text: 'Built end to end with Claude Code as the AI pair, to deliver faster.',
-    points: [
-      'Business Management: sales, payments, income and expenditure, with invoices and bills paid in the app.',
-      'Voice Calling: record a voice message and send it to a group as a call.',
-    ],
-    tech: 'Flutter, Dart, Claude Code',
-  },
+export const jobs = [
+  { dates: 'Nov 2024 – Present', role: 'Senior Software Engineer, iOS', company: 'Savyasasy Software Solutions, Chennai',
+    note: 'Promoted to Senior within two years. Employee of the Month.',
+    points: ['Own iOS module development and performance for SchoolChimes, a school ERP and communication platform.', 'Reduced the crash rate by 80–90% by hardening exception handling and API integrations.', 'Optimised UI rendering and large-data handling for faster screens.', 'Designed and built two Flutter apps independently, both live.'] },
+  { dates: 'May 2023 – Sep 2024', role: 'iOS Developer', company: 'MacAppStudio, Chennai',
+    points: ['Built the iOS modules of Happy Testing, where students write exams with Apple Pencil on iPad and staff evaluate them. Handed over to the client.', 'Improved exam-submission reliability under high concurrent load.', 'Delivered the MediYoga Front Office iPad app end to end, from UI to API integration, and handed it over to the client.'] },
+];
+
+export const education = [
+  { dates: '2021 – 2023', title: 'Master of Science', place: "St. Joseph's College (Autonomous), Tiruchirappalli" },
+  { dates: '2018 – 2021', title: 'Bachelor of Science', place: 'Aadhavan College of Arts & Science, Tiruchirappalli' },
+];
+
+// One chapter per screen of the 3D phone, in the order of src/screens.js.
+export const apps = [
+  { name: 'SchoolChimes', line: 'School ERP and communication platform for students, teachers and parents.',
+    points: ['Attendance, homework, announcements and performance tracking, used daily.', 'Instant updates and push notifications with Firebase Realtime Database and APNs.', 'Automation features that reduce manual work for teachers.'],
+    live: true, status: 'Live app', where: 'Savyasasy, 2024 to present', tech: 'Swift, Firebase, APNs, REST APIs' },
+  { name: 'Happy Testing', line: 'Exam app for iPad and iPhone: students write the exam, staff evaluate it.',
+    points: ['Students write answers with Apple Pencil on iPad, alongside MCQ questions.', 'Staff create papers, evaluate answers and award marks, with multi-level evaluation.', 'Question banks, exam history and analytics for examiners.'],
+    status: 'Client project, handed over', where: 'MacAppStudio', tech: 'Swift, iPad, iPhone, Apple Pencil, FastAPI, REST APIs' },
+  { name: 'MediYoga', line: 'Healthcare suite of three connected apps: patients on iPhone, doctors and front office on iPad.',
+    points: ['Front Office iPad app delivered end to end.', 'Real-time appointment tracking, patient status and payments.', 'Letter generation with digital signatures.'],
+    status: 'Client project, handed over', where: 'MacAppStudio', tech: 'Swift, iPad, iPhone, REST APIs' },
+  { name: 'Flutter apps', line: 'Two company tools, designed and built independently.',
+    points: ['Voice Calling: record a message once and send it to a group as a call.', 'Business Management: sales, payments, invoices and bills in one place.', 'Built with AI-assisted development to deliver faster.'],
+    live: true, status: 'Live apps', where: 'Savyasasy', tech: 'Flutter, Dart' },
 ];
 
 export const side = [
   ['Construction Ecosystem', 'In testing', 'Quotations, approvals, attendance, salaries, materials and billing for construction companies. The web version is live for testing.'],
-  ['AgriMithra', 'Personal project', 'Connects farmers, buyers and new growers: seed and plant sales, mandi prices, equipment rental and planned weather-aware crop suggestions.'],
-  ['Zyra Marketplace', 'On hold', 'A Flutter marketplace that mixes product listings with buyer and seller chat and social posts.'],
-];
-
-export const jobs = [
-  ['Nov 2024 – present', 'Senior Software Engineer, iOS', 'Savyasasy Software Solutions, Chennai'],
-  ['May 2023 – Sep 2024', 'iOS Developer', 'MacAppStudio, Chennai'],
-  ['2021 – 2023', 'Master of Science', "St. Joseph's College (Autonomous), Tiruchirappalli"],
-  ['2018 – 2021', 'Bachelor of Science', 'Aadhavan College of Arts & Science, Tiruchirappalli'],
+  ['AgriMithra', 'Personal project', 'Connects farmers, buyers and new growers: seed and plant sales, mandi prices and equipment rental.'],
+  ['Zyra Marketplace', 'On hold', 'A Flutter marketplace that combines product listings with buyer and seller chat.'],
 ];
 
 // [label, pattern to find in a job description]. Everyday words such as
