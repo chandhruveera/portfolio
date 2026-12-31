@@ -57,7 +57,6 @@ export const apps = [
 export const side = [
   ['Construction Ecosystem', 'In testing', 'Quotations, approvals, attendance, salaries, materials and billing for construction companies. The web version is live for testing.'],
   ['AgriMithra', 'Personal project', 'Connects farmers, buyers and new growers: seed and plant sales, mandi prices and equipment rental.'],
-  ['Zyra Marketplace', 'On hold', 'A Flutter marketplace that combines product listings with buyer and seller chat.'],
 ];
 
 // [label, pattern to find in a job description]. Everyday words such as

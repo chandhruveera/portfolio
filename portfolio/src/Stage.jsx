@@ -3,6 +3,20 @@ import { order, screen, tablets } from './screens';
 
 const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
 const ease = t => t * t * (3 - 2 * t);
+const small = matchMedia('(max-width:999px)'), beside = matchMedia('(max-width:999px) and (orientation:landscape)');
+const BAR = 64, UNITS = 17; // Header height in px; height of the device group in scene units.
+
+// Small screens: finds the space the text leaves free for the devices. If there is not enough,
+// the section becomes a plain list ("flat"), so text never sits on top of a device.
+function layout(root) {
+  root.classList.remove('flat');
+  const vh = root.querySelector('.pin').clientHeight;
+  const text = Math.max(...[...root.querySelectorAll('.copy')].map(c => c.lastElementChild.getBoundingClientRect().bottom - c.firstElementChild.getBoundingClientRect().top));
+  const side = beside.matches, top = BAR + 10, bottom = side ? vh - 12 : vh - 24 - text - 12;
+  const fits = small.matches ? !root.classList.contains('failed') && text <= vh - BAR - 24 && bottom - top >= 120 : text <= vh - 110;
+  root.classList.toggle('flat', !fits);
+  return { side, top, bottom };
+}
 
 // The pinned 3D iPhone (an iPad with an iPhone beside it for some projects). Scrolling through the chapters turns it, moves it
 // across the page and swaps its screen while the back faces the viewer.
@@ -14,7 +28,7 @@ async function start(root, canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(26, 1, 1, 200);
+  const camera = new THREE.PerspectiveCamera(26, 1, 15, 500);
 
   // A small photo studio, only seen as reflections in the metal and glass.
   const studio = new THREE.Scene();
@@ -52,7 +66,7 @@ async function start(root, canvas) {
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (PW - 0.44) + 0.5, p.getY(i) / (PH - 0.44) + 0.5);
     // Lit pixels under glossy glass, so the studio still reflects in the screen.
     const face = phys({ color: '#000', emissive: '#fff', emissiveMap: tex, emissiveIntensity: 1.05, roughness: 0.07, metalness: 0, envMapIntensity: 0.55 });
-    face.toneMapped = false; add(g, geo, face, 0, 0, PD / 2 + 0.027);
+    face.toneMapped = false; add(g, geo, face, 0, 0, PD / 2 + 0.045);
     const name = add(g, new THREE.PlaneGeometry(3.6, 0.9), engraving, 0, -0.6, -PD / 2 - 0.036); name.rotation.y = Math.PI;
     // Buttons and antenna lines
     [[-1, 4.3, 0.62], [-1, 2.75, 1.15], [-1, 1.25, 1.15], [1, 2.5, 1.9]].forEach(([s, y, h]) => { const b = add(g, solid(0.3, h, 0.14, 0.14, 0.05), titanium, s * (PW / 2 + 0.01), y, 0); b.rotation.y = Math.PI / 2; });
@@ -77,7 +91,7 @@ async function start(root, canvas) {
     const w = IW - 0.8, h = IH - 0.8, geo = new THREE.ShapeGeometry(rounded(w, h, 0.36), 20), p = geo.attributes.position, uv = geo.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
     const face = phys({ color: '#000', emissive: '#fff', emissiveMap: tex, emissiveIntensity: 1.05, roughness: 0.07, metalness: 0, envMapIntensity: 0.4 });
-    face.toneMapped = false; add(g, geo, face, 0, 0, ID / 2 + 0.024);
+    face.toneMapped = false; add(g, geo, face, 0, 0, ID / 2 + 0.04);
     add(g, solid(1.5, 1.5, 0.2, 0.45, 0.06), bump, IW / 2 - 1.3, IH / 2 - 1.3, -ID / 2 - 0.06);
     const l = add(g, new THREE.CylinderGeometry(0.46, 0.46, 0.1, 40), lens, IW / 2 - 1.3, IH / 2 - 1.3, -ID / 2 - 0.18); l.rotation.x = Math.PI / 2;
     scene.add(g); return { g, face };
@@ -97,16 +111,16 @@ async function start(root, canvas) {
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(17, 24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, toneMapped: false })); scene.add(shadow);
   const tint = () => shadow.material.color.set(document.documentElement.dataset.theme === 'light' ? '#26356e' : '#4c6dff'); tint();
 
-  let vw, vh, narrow, tops, p = 0, spin = 0, vel = 0, drag = null, tx = 0, ty = 0, mx = 0, my = 0, time = 0, intro = still ? 1 : 0, raf = 0, last = 0, index = -1;
+  let vw, vh, narrow, side = false, tops, p = 0, spin = 0, vel = 0, drag = null, tx = 0, ty = 0, mx = 0, my = 0, time = 0, intro = still ? 1 : 0, raf = 0, last = 0, index = -1;
   const target = () => { let s = 0; const y = scrollY; for (let i = 1; i < tops.length; i++) s += clamp((y - tops[i]) / vh + 1); return s; };
 
   const draw = () => {
     const at = Math.min(Math.floor(p), order.length - 1), part = p - at, t = ease(clamp((part - 0.12) / 0.76)), k = Math.min(at + 1, order.length - 1);
-    const side = i => (i % 2 ? -1 : 1), viewW = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(13)) * camera.aspect;
-    const fit = Math.min(1, viewW / (narrow ? 20.8 : 41.7));
-    const pose = i => narrow ? [i ? 0 : 1.7, isPad(i) ? 12.7 : 10.8] : [side(i) * viewW * (i ? 0.235 : 0.285), isPad(i) ? 2.5 * fit : 0];
+    const dir = i => (i % 2 ? -1 : 1), viewW = 2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(13)) * camera.aspect;
+    const fit = Math.min(1, (narrow ? 1 : viewW / 41.7));
+    const pose = i => narrow ? [i ? 0 : 1.7, isPad(i) ? 12.7 : 10.8] : [dir(i) * viewW * (i ? 0.235 : 0.285), isPad(i) ? 2.5 * fit : 0];
     const a = pose(at), b = pose(k), lerp = (u, v) => u + (v - u) * t, x = lerp(a[0], b[0]), y = lerp(a[1], b[1]);
-    const turn = i => (i ? side(i) * -0.3 : -0.42), enter = 1 - (1 - intro) ** 3;
+    const turn = i => (i ? dir(i) * -0.3 : -0.42), enter = 1 - (1 - intro) ** 3;
     hero.g.position.set(x, y + Math.sin(time * 0.9) * 0.16 - (1 - enter) * 16, -Math.sin(t * Math.PI) * 3);
     hero.g.rotation.set(0.07 + my * 0.08 + Math.sin(time * 0.7) * 0.015, lerp(turn(at), turn(k)) + (at === k ? 0 : t * Math.PI * 2) + mx * 0.16 + spin + (1 - enter) * 4 + Math.sin(time * 0.5) * 0.04, lerp(at ? 0 : 0.07, 0));
     // Between phone and iPad, both take the in-between size and swap while the back faces the viewer.
@@ -114,13 +128,13 @@ async function start(root, canvas) {
     hero.g.scale.set(sw / PW, sh / PH, 1); slate.g.scale.set(sw / IW, sh / IH, 1); slate.g.position.copy(hero.g.position); slate.g.rotation.copy(hero.g.rotation);
     const near = clamp(p * 1.6), out = ease(near);
     rear.g.visible = near < 1;
-    rear.g.position.set(x - (narrow ? 3.9 : 3.9 * clamp((vw / vh - 0.8) / 0.75)) + out * (narrow ? -14 : 24), y + 1 + Math.sin(time * 0.8 + 1) * 0.2 + (1 - enter) * 18, -5.5);
+    rear.g.position.set(x - (narrow ? 3.9 : 3.9 * clamp((vw / vh - 0.8) / 0.75)) + out * (narrow && !side ? -14 : 24), y + 1 + Math.sin(time * 0.8 + 1) * 0.2 + (1 - enter) * 18, -5.5);
     rear.g.rotation.set(0.05 + my * 0.06, Math.PI + 0.35 + mx * 0.14 - (1 - enter) * 3 + spin * 0.6, 0.1);
     shadow.position.set(x + 0.8, y - 1.2, -7); shadow.material.opacity = enter;
     const now = part > 0.5 ? k : at;
     if (now !== index) { index = now; slate.g.visible = isPad(now); hero.g.visible = !isPad(now); (isPad(now) ? slate : hero).face.emissiveMap = textures[now]; if (isPad(now)) mate.face.emissiveMap = mates[now]; }
     // The iPhone beside the iPad rises in when its chapter settles and drops away before the next turn.
-    const here = isPad(now) ? ease(clamp(1.6 - Math.abs(p - now) * 3.8)) * enter : 0, [px, py] = pose(now), sd = side(now), drop = (1 - here) * 18;
+    const here = isPad(now) ? ease(clamp(1.6 - Math.abs(p - now) * 3.8)) * enter : 0, [px, py] = pose(now), sd = dir(now), drop = (1 - here) * 18;
     mate.g.visible = here > 0; pencil.visible = here > 0 && order[now] === 'exam';
     mate.g.scale.setScalar((narrow ? 0.5 : 0.6) * fit);
     mate.g.position.set(px + sd * 5.5 * fit, py - (narrow ? 5 : 6.6) * fit - drop + Math.sin(time * 0.9 + 1) * 0.12, 2.2);
@@ -130,10 +144,15 @@ async function start(root, canvas) {
     renderer.render(scene, camera);
   };
   const measure = () => {
-    vw = canvas.clientWidth; vh = canvas.clientHeight; if (!vw) return;
-    narrow = vw < 1000; tops = chapters.map(c => c.getBoundingClientRect().top + scrollY);
+    const room = layout(root); vw = canvas.clientWidth; vh = canvas.clientHeight; if (!vw) return;
+    narrow = small.matches; side = narrow && room.side; tops = chapters.map(c => c.getBoundingClientRect().top + scrollY);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(vw, vh, false); camera.aspect = vw / vh;
-    const tall = narrow ? 45.5 : Math.max(26.7, 28.7 * vh / vw); camera.position.z = tall / 2 / Math.tan(THREE.MathUtils.degToRad(13)); camera.updateProjectionMatrix();
+    let tall = Math.max(26.7, 28.7 * vh / vw); camera.position.set(0, 0, 0);
+    if (narrow) { // Scale and shift the camera so the devices fill the free space: above the text, or beside it in landscape.
+      const px = Math.min((room.bottom - room.top) / UNITS, vw * (side ? 0.38 : 0.94) / 19, vh / 36);
+      tall = vh / px; camera.position.x = side ? -vw * 0.3 / px : 0; camera.position.y = 10.9 - (vh - room.top - room.bottom) / 2 / px;
+    }
+    camera.position.z = tall / 2 / Math.tan(THREE.MathUtils.degToRad(13)); camera.updateProjectionMatrix();
     p = target(); draw();
   };
   const loop = now => {
@@ -163,13 +182,15 @@ export default function Stage({ children }) {
   const root = useRef(null), canvas = useRef(null);
   useEffect(() => {
     let stop, gone = false;
+    const fit = () => { if (root.current) layout(root.current); };
+    fit(); document.fonts?.ready.then(fit); addEventListener('resize', fit);
     // three.js is large, so load it only when the projects are about a screen away.
     const io = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return; io.disconnect();
-      start(root.current, canvas.current).then(fn => { if (gone) fn(); else stop = fn; }).catch(() => root.current?.classList.add('failed')); // No WebGL: show the still image.
+      start(root.current, canvas.current).then(fn => { if (gone) fn(); else stop = fn; }).catch(() => { if (root.current) { root.current.classList.add('failed'); layout(root.current); } }); // No WebGL: show the still image.
     }, { rootMargin: '100% 0px' });
     io.observe(root.current);
-    return () => { gone = true; io.disconnect(); stop?.(); };
+    return () => { gone = true; removeEventListener('resize', fit); io.disconnect(); stop?.(); };
   }, []);
   return <div className="journey" ref={root}>
     <div className="pin" aria-hidden="true"><img src="./hero.webp" alt="" loading="lazy" /><canvas ref={canvas} /></div>
