@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, BookOpen, CalendarCheck, Check, ClipboardCheck, FileText, HeartPulse, Mail, Megaphone, Mic, Phone as Call, ReceiptText, School, Users } from 'lucide-react';
 import { me } from './data';
+import './phone.css';
 
 const Row = ({ icon: I, title, sub, end }) => (
   <div className="row">{I && <I size={18} />}<div><b>{title}</b><small>{sub}</small></div>{end && <em>{end}</em>}</div>
@@ -67,6 +68,9 @@ const apps = [
   { id: 'voice', name: 'Voice Call', icon: Mic, color: '#a84300', Screen: VoiceScreen, line: 'Voice Calling: record once, call the whole group.' },
 ];
 
+// Stacked layers that give the phone a solid side when it is tilted.
+const Edges = () => [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => <i key={n} className="edge" style={{ transform: `translateZ(${-n * 2.5}px)` }} />);
+
 export default function Phone() {
   const [open, setOpen] = useState(null);
   const [now, setNow] = useState(() => new Date());
@@ -84,8 +88,13 @@ export default function Phone() {
   };
 
   return <div className="stage">
+    <div className="duo">
+    <div className="phone back" aria-hidden="true" inert><Edges /><div className="screen">
+      <div className="status dark"><span>9:41</span><i className="island" /><span className="batt"><i /></span></div>
+      <div className="app" style={{ '--c': '#1766d6' }}><header><School size={18} />SchoolChimes</header><div className="body"><SchoolScreen /></div></div>
+    </div></div>
     <div className={app ? 'phone flat' : 'phone'} onKeyDown={e => e.key === 'Escape' && open && close()}>
-      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => <i key={n} className="edge" style={{ transform: `translateZ(${-n * 2.5}px)` }} />)}
+      <Edges />
       <div className="screen">
         <div className={app ? 'status dark' : 'status'}><span>{now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span><i className="island" /><span className="batt"><i /></span></div>
         <div className="home" inert={!!app}>
@@ -110,6 +119,7 @@ export default function Phone() {
           <button className="homebar" ref={home} onClick={close} aria-label="Back to home screen"><i /></button>
         </div>}
       </div>
+    </div>
     </div>
     <p className="caption" aria-live="polite"><b>{app ? app.line : 'My home screen: the apps I’ve worked on.'}</b> Concept screens with sample data, not the production UI.</p>
   </div>;

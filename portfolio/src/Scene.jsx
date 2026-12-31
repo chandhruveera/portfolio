@@ -1,131 +1,182 @@
 import React, { useEffect, useRef } from 'react';
 
-// 3D app tiles floating around the hero phone. One world unit is one CSS pixel
-// at z = 0, so tiles are placed from the phone's real position on the page.
-async function start(canvas, hero) {
+// The hero illustration: an isometric laptop, floating windows, phones and
+// people, modelled in three.js. public/hero.webp is a still of the same scene.
+async function start(canvas) {
   const THREE = await import('three');
-  const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
-  const phone = hero.querySelector('.phone');
-  const intro = hero.querySelector('.intro');
+  await document.fonts?.ready;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
-  const sun = new THREE.DirectionalLight('#fff1e6', 1.5);
-  sun.position.set(-3, 5, 6);
+  const world = new THREE.Group();
+  scene.add(world);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#f0cdb8', 2.1));
+  const sun = new THREE.DirectionalLight('#fff4e6', 2);
+  sun.position.set(3, 14, 9);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 5;
+  sun.shadow.normalBias = 0.06;
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 40 });
   scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(32, 1, 10, 9000);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+  camera.position.set(20, 16.5, 20);
+  camera.lookAt(0, 0, 0);
 
-  const mat = (color, roughness = 0.32) => new THREE.MeshPhysicalMaterial({ color, roughness, clearcoat: 0.7, clearcoatRoughness: 0.25 });
-  const white = mat('#ffffff', 0.4);
-  const extrude = (shape, depth, bevel) => {
-    const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 6, curveSegments: 20 });
-    return g.center();
+  const mats = {};
+  const mat = c => (mats[c] ??= new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
+  const mesh = (parent, geo, m, x = 0, y = 0, z = 0) => {
+    const o = new THREE.Mesh(geo, typeof m === 'string' ? mat(m) : m);
+    o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o;
   };
-  const poly = pts => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); s.closePath(); return s; };
-  const rounded = (w, h, r) => {
+  const group = (parent, x = 0, y = 0, z = 0, ry = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g); return g; };
+  // A rounded slab, facing +z, centred.
+  const slab = (w, h, d, r) => {
     const s = new THREE.Shape(), x = w / 2, y = h / 2;
-    s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
-    s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
-    return s;
+    s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.absarc(x - r, -y + r, r, -Math.PI / 2, 0); s.lineTo(x, y - r); s.absarc(x - r, y - r, r, 0, Math.PI / 2);
+    s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5);
+    return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -d / 2);
   };
-  const add = (g, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-  const block = (g, w, h, x, y, m = white) => add(g, extrude(rounded(w, h, Math.min(w, h) * 0.35), 0.06, 0.02), m, x, y, 0);
+  const picture = (w, h, paint) => {
+    const c = document.createElement('canvas'); c.width = w * 200; c.height = h * 200;
+    const g = c.getContext('2d'); g.scale(200, 200); paint(g, w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+  };
+  const box = (g, c, x, y, w, h, r = 0.06) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  const text = (g, s, x, y, size, c = '#1b100c', weight = 700) => { g.fillStyle = c; g.font = `${weight} ${size}px Poppins, sans-serif`; g.fillText(s, x, y); };
 
-  const glyphs = {
-    school(g) { // graduation cap
-      add(g, extrude(poly([[-0.36, 0.08], [0, 0.26], [0.36, 0.08], [0, -0.1]]), 0.07, 0.02), white);
-      add(g, extrude(poly([[-0.2, -0.02], [0, -0.12], [0.2, -0.02], [0.2, -0.19], [0, -0.28], [-0.2, -0.19]]), 0.05, 0.02), white, 0, -0.13, -0.02);
-      block(g, 0.035, 0.24, 0.33, -0.06);
-    },
-    exam(g) { add(g, extrude(poly([[-0.3, 0], [-0.2, 0.1], [-0.07, -0.03], [0.21, 0.25], [0.31, 0.15], [-0.07, -0.23]]), 0.08, 0.025), white); },
-    clinic(g) { block(g, 0.18, 0.56, 0, 0); block(g, 0.56, 0.18, 0, 0); },
-    biz(g) { [[0.16, 0.24, -0.22], [0.16, 0.38, 0], [0.16, 0.54, 0.22]].forEach(([w, h, x]) => block(g, w, h, x, h / 2 - 0.27)); },
-    voice(g) {
-      add(g, new THREE.CapsuleGeometry(0.11, 0.18, 8, 20), white, 0, 0.1, 0.03);
-      const arc = add(g, new THREE.TorusGeometry(0.2, 0.03, 12, 32, Math.PI), white, 0, 0.05, 0.02); arc.rotation.z = Math.PI;
-      block(g, 0.05, 0.12, 0, -0.21); block(g, 0.24, 0.05, 0, -0.28);
-    },
-  };
-  const tileGeo = extrude(rounded(0.92, 0.92, 0.26), 0.16, 0.05);
-  // side: -1 left of the phone, 1 right. y: share of the phone's height from its centre.
-  const tiles = [
-    { id: 'school', color: '#1766d6', side: -1, y: 0.33, size: 1.1, tilt: 0.35 },
-    { id: 'biz', color: '#0c8a77', side: -1, y: -0.2, size: 0.85, tilt: 0.45 },
-    { id: 'exam', color: '#7443d8', side: 1, y: 0.38, size: 0.85, tilt: -0.4 },
-    { id: 'clinic', color: '#d62e66', side: 1, y: 0.05, size: 1.1, tilt: -0.3 },
-    { id: 'voice', color: '#ffb238', side: 1, y: -0.33, size: 0.9, tilt: -0.45 },
-  ].map(t => {
-    const group = new THREE.Group();
-    add(group, tileGeo, mat(t.color));
-    const face = new THREE.Group(); face.position.z = 0.17; glyphs[t.id](face); group.add(face);
-    scene.add(group);
-    return { ...t, group };
+  // Laptop. Built facing +z, then turned to face the viewer's right.
+  const laptop = group(world, -1.1, 0, -0.4, Math.PI / 2);
+  const base = mesh(laptop, slab(6.6, 4.4, 0.3, 0.3), '#e9dfda', 0, 0.3, 0); base.rotation.x = -Math.PI / 2;
+  const under = mesh(laptop, slab(6.6, 4.4, 0.1, 0.3), '#b9a49b', 0, 0.1, 0); under.rotation.x = -Math.PI / 2;
+  const keys = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.08, 0.3), mat('#a48f87'), 65);
+  const m4 = new THREE.Matrix4();
+  for (let i = 0; i < 65; i++) keys.setMatrixAt(i, m4.makeTranslation(-2.7 + (i % 13) * 0.45, 0.47, -1.5 + Math.floor(i / 13) * 0.39));
+  keys.castShadow = keys.receiveShadow = true; laptop.add(keys);
+  const pad = mesh(laptop, slab(2, 1, 0.02, 0.1), '#d2c2bb', 0, 0.46, 1.3); pad.rotation.x = -Math.PI / 2;
+  const lid = group(laptop, 0, 0.4, -2.15); lid.rotation.x = -0.12;
+  mesh(lid, slab(6.6, 4.5, 0.2, 0.3), '#cdbdb5', 0, 2.3, 0);
+  mesh(lid, slab(6.3, 4.2, 0.04, 0.2), '#3a2520', 0, 2.3, 0.11);
+  const code = picture(5.9, 3.8, (g, w, h) => {
+    box(g, '#fffaf5', 0, 0, w, h, 0.1); box(g, '#f3ddcf', 0, 0, w, 0.45, 0.1);
+    ['#dd8231', '#e9b27c', '#b98f7d'].forEach((c, i) => box(g, c, 0.2 + i * 0.25, 0.14, 0.16, 0.16, 0.08));
+    text(g, 'Chandhru.swift', 1.1, 0.31, 0.2, '#6a4a3f', 500);
+    [['struct Engineer {', '#b54a12', 0], ['let role = "Senior iOS"', '#2b1a15', 0.35], ['let stack = [.swift,', '#2b1a15', 0.35], ['.swiftUI, .uiKit]', '#2b1a15', 0.7], ['let city = "Chennai"', '#2b1a15', 0.35], ['}', '#b54a12', 0]]
+      .forEach(([s, c, x], i) => text(g, s, 0.3 + x, 1.05 + i * 0.48, 0.32, c, 600));
   });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.075, 40, 140), mat('#ff8a70', 0.45));
-  scene.add(ring);
+  code.position.set(0, 2.3, 0.14); lid.add(code);
 
-  let W, H, cx, cy, pw, ph, gapL, gapR;
-  const measure = () => {
-    const h = hero.getBoundingClientRect();
-    W = h.width; H = h.height; pw = phone.offsetWidth; ph = phone.offsetHeight;
-    // Offsets ignore the CSS tilt, so the tiles do not chase the phone.
-    let x = 0, y = 0; for (let e = phone; e && e !== hero; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
-    const ir = intro.getBoundingClientRect(), beside = ir.right - h.left <= x + 1;
-    gapL = beside ? x - (ir.right - h.left) : x; gapR = W - x - pw;
-    cx = x + pw / 2 - W / 2; cy = H / 2 - (y + ph / 2);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    renderer.setSize(W, H, false);
-    camera.aspect = W / H; camera.position.z = H / 2 / Math.tan(THREE.MathUtils.degToRad(16)); camera.updateProjectionMatrix();
-    draw();
-  };
-
-  let px = 0, py = 0, tx = 0, ty = 0, time = 0;
-  const draw = () => {
-    const scroll = Math.min(scrollY / H, 1);
-    tiles.forEach((t, i) => {
-      const gap = t.side < 0 ? gapL : gapR, s = Math.min(Math.max(gap * 0.62, 54), 112) * t.size;
-      t.group.scale.setScalar(s);
-      t.group.position.set(
-        cx + t.side * (pw / 2 + Math.min(Math.max(gap / 2, 10), 105)) + px * 14 * (1 + i * 0.25),
-        cy + t.y * ph + Math.sin(time * 0.9 + i * 1.7) * 10 - py * 10 + scroll * 60 * (i % 2 ? 1 : -1),
-        -70);
-      t.group.rotation.set(0.18 + Math.sin(time * 0.7 + i) * 0.12 + py * 0.3, t.tilt + Math.sin(time * 0.6 + i * 2) * 0.2 + px * 0.4 + scroll * 2, -t.side * 0.12);
+  // Windows floating in front of the screen.
+  const win = (x, y, z, paint) => {
+    const g = group(laptop, x, y, z);
+    mesh(g, slab(2.7, 3, 0.12, 0.12), '#cbb7ae');
+    const p = picture(2.55, 2.85, (c, w, h) => {
+      box(c, '#ffffff', 0, 0, w, h, 0.08); box(c, '#eadcd5', 0, 0, w, 0.32, 0.08);
+      box(c, '#dd8231', w - 0.3, 0.09, 0.15, 0.15, 0.03); box(c, '#8f756b', w - 0.52, 0.09, 0.15, 0.15, 0.03);
+      paint(c, w, h);
     });
-    ring.scale.setScalar(ph * 0.43);
-    ring.position.set(cx, cy, -260);
-    ring.rotation.set(-0.5 + py * 0.15, 0.45 + px * 0.2 + Math.sin(time * 0.4) * 0.08, 0);
+    p.position.z = 0.07; g.add(p); return g;
+  };
+  const lines = (c, x, y, ws) => ws.forEach((w, i) => box(c, '#dccbc3', x, y + i * 0.2, w, 0.09, 0.04));
+  const windows = [
+    win(0.3, 4.6, 0.2, c => {
+      text(c, 'RESUME', 0.2, 0.82, 0.42, '#d5661f'); box(c, '#f6dfd0', 0.2, 1.05, 1, 1.25);
+      c.fillStyle = '#a77f70'; c.beginPath(); c.arc(0.7, 1.5, 0.23, 0, 7); c.fill(); c.beginPath(); c.arc(0.7, 2.3, 0.42, Math.PI, 0); c.fill();
+      lines(c, 1.38, 1.1, [0.95, 0.8, 0.95, 0.6, 0.9, 0.7]); lines(c, 0.2, 2.5, [2.1]);
+    }),
+    win(2.35, 3.8, 1.5, c => {
+      text(c, 'Crashes', 0.2, 0.78, 0.32); text(c, '80–90% lower', 0.2, 1.08, 0.25, '#b9560f', 600);
+      [1.35, 1.2, 0.95, 0.55, 0.32, 0.2].forEach((h, i) => box(c, i > 2 ? '#dd8231' : '#e8cbbb', 0.2 + i * 0.37, 2.65 - h, 0.27, h, 0.05));
+    }),
+  ];
+
+  // iPhones lying on the floor.
+  const phone = (x, z, y, color, title, value) => {
+    const g = group(world, x, y, z, Math.PI / 2); g.rotation.order = 'YXZ'; g.rotation.x = -Math.PI / 2;
+    mesh(g, slab(1.75, 3.3, 0.2, 0.32), '#4a312a');
+    const p = picture(1.6, 3.15, (c, w, h) => {
+      box(c, '#fff8f2', 0, 0, w, h, 0.26); c.save(); c.beginPath(); c.roundRect(0, 0, w, h, 0.26); c.clip(); c.fillStyle = color; c.fillRect(0, 0, w, 1.35); c.restore();
+      box(c, '#1b100c', w / 2 - 0.25, 0.1, 0.5, 0.15, 0.08);
+      text(c, value, 0.14, 0.82, 0.38, '#fff'); text(c, title, 0.14, 1.1, 0.2, '#fff', 500);
+      [0, 1, 2].forEach(i => { box(c, '#f3dfd2', 0.12, 1.5 + i * 0.52, w - 0.24, 0.42, 0.09); box(c, color, 0.2, 1.59 + i * 0.52, 0.24, 0.24, 0.06); box(c, '#bfa397', 0.54, 1.63 + i * 0.52, 0.7, 0.07, 0.03); box(c, '#d9c3b8', 0.54, 1.76 + i * 0.52, 0.5, 0.06, 0.03); });
+    });
+    p.position.z = 0.105; g.add(p); return g;
+  };
+  phone(2.6, 4.7, 0.12, '#b9560f', 'schools', '900+');
+  phone(4.6, -0.2, 0.12, '#7c3a26', 'users', '200K+');
+
+  // People. limb() draws a rounded tube between two points.
+  const up = new THREE.Vector3(0, 1, 0);
+  const limb = (g, a, b, r, c) => {
+    const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p);
+    const o = mesh(g, new THREE.CapsuleGeometry(r, d.length(), 6, 14), c, ...p.add(q).multiplyScalar(0.5).toArray());
+    o.quaternion.setFromUnitVectors(up, d.normalize()); return o;
+  };
+  const SKIN = '#f3b99c', DARK = '#4a2a28', SHOE = '#2a1614';
+  const head = (g, y, hair, bun) => {
+    limb(g, [0, y - 0.42, 0], [0, y - 0.2, 0], 0.09, SKIN);
+    mesh(g, new THREE.SphereGeometry(0.27, 24, 18), SKIN, 0, y, 0.02).scale.y = 1.12;
+    const cap = mesh(g, new THREE.SphereGeometry(0.31, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, y + 0.05, -0.03); cap.rotation.x = -0.45;
+    if (bun) { mesh(g, new THREE.SphereGeometry(0.13, 16, 12), hair, 0, y + 0.2, -0.33); limb(g, [0, y + 0.1, -0.36], [0, y - 0.4, -0.34], 0.08, hair); }
+  };
+  const torso = (g, y, c) => { const t = mesh(g, new THREE.CapsuleGeometry(0.31, 0.62, 8, 20), c, 0, y, 0); t.scale.z = 0.72; };
+  const spot = g => { const d = mesh(g, new THREE.CylinderGeometry(0.85, 0.85, 0.03, 40), '#f0cbb9', 0, 0.015, 0); d.castShadow = false; };
+  const stand = (x, z, ry, shirt, hair, arms, bun) => {
+    const g = group(world, x, 0, z, ry); g.scale.setScalar(1.28); spot(g);
+    [-1, 1].forEach(s => { limb(g, [s * 0.17, 1.35, 0], [s * 0.2, 0.2, s * 0.06], 0.145, DARK); limb(g, [s * 0.2, 0.12, s * 0.06], [s * 0.21, 0.12, s * 0.06 + 0.2], 0.1, SHOE); });
+    torso(g, 1.9, shirt); head(g, 2.88, hair, bun);
+    arms.forEach(([a, b, c]) => { limb(g, a, b, 0.115, shirt); limb(g, b, c, 0.085, SKIN); });
+    return g;
+  };
+  const L = -0.36, R = 0.36;
+  const people = [
+    // Pointing at the windows
+    stand(2.5, -4.3, -0.95, '#e9a13b', '#3a2020', [[[L, 2.25, 0], [-0.5, 1.9, 0.35], [-0.35, 2.25, 0.8]], [[R, 2.25, 0], [0.5, 1.8, 0.1], [0.42, 1.4, 0.25]]]),
+    stand(5.3, -2.7, -1.05, '#fff3ea', '#d98a2b', [[[L, 2.25, 0], [-0.62, 2.2, 0.35], [-0.6, 2.45, 0.95]], [[R, 2.25, 0], [0.5, 1.8, 0], [0.42, 1.4, 0.1]]]),
+    // Arms folded
+    stand(4.1, -5.5, -0.5, '#d5612a', '#3a2020', [[[L, 2.25, 0], [-0.46, 1.82, 0.16], [0.18, 1.92, 0.33]], [[R, 2.25, 0], [0.46, 1.82, 0.16], [-0.18, 1.8, 0.36]]]),
+  ];
+  // Sitting with a tablet
+  const sit = group(world, 5.5, 0, 2.7, 0.75); sit.scale.setScalar(1.25); spot(sit);
+  limb(sit, [-0.2, 0.3, 0], [-0.72, 0.28, 0.55], 0.17, DARK); limb(sit, [-0.72, 0.24, 0.55], [0.2, 0.16, 0.75], 0.14, DARK);
+  limb(sit, [0.2, 0.3, 0], [0.72, 0.28, 0.55], 0.17, DARK); limb(sit, [0.72, 0.24, 0.55], [-0.2, 0.16, 0.6], 0.14, DARK);
+  torso(sit, 0.85, '#d5612a'); head(sit, 1.82, '#3a2020', true);
+  [-1, 1].forEach(s => { limb(sit, [s * 0.36, 1.2, 0], [s * 0.5, 0.8, 0.25], 0.115, '#d5612a'); limb(sit, [s * 0.5, 0.8, 0.25], [s * 0.27, 0.95, 0.6], 0.085, SKIN); });
+  const tab = mesh(sit, slab(0.62, 0.8, 0.06, 0.08), SHOE, 0, 1.05, 0.68); tab.rotation.x = -0.5;
+  people.push(sit);
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ color: '#8a3d1c', opacity: 0.2 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  world.position.set(-1.2, 0, 0.6);
+
+  let tx = 0, px = 0, time = 0, raf = 0, last = 0;
+  const draw = () => {
+    world.rotation.y = px * 0.13;
+    windows.forEach((w, i) => { w.position.y = [4.6, 3.8][i] + Math.sin(time * 1.1 + i * 2) * 0.13; });
+    people.forEach((p, i) => { p.scale.y = p.scale.x * (1 + Math.sin(time * 1.6 + i) * 0.008); });
     renderer.render(scene, camera);
   };
-
-  const move = e => {
-    if (e.pointerType === 'touch') return;
-    tx = (e.clientX / innerWidth) * 2 - 1; ty = (e.clientY / innerHeight) * 2 - 1;
+  const measure = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(w, h, false);
+    const half = Math.max(5.7, 6.75 * h / w), cy = 1.45;
+    Object.assign(camera, { left: -half * w / h, right: half * w / h, top: half + cy, bottom: -half + cy }); camera.updateProjectionMatrix(); draw();
   };
-  let raf = 0, last = 0;
-  const loop = now => {
-    raf = requestAnimationFrame(loop);
-    time += Math.min((now - last) / 1000, 0.05); last = now;
-    px += (tx - px) * 0.06; py += (ty - py) * 0.06;
-    phone.style.setProperty('--ry', px * 9 + 'deg'); phone.style.setProperty('--rx', -py * 6 + 'deg');
-    draw();
-  };
-  const size = new ResizeObserver(measure); size.observe(hero);
-  // Only animate while the hero is on screen.
+  const loop = now => { raf = requestAnimationFrame(loop); time += Math.min((now - last) / 1000, 0.05); last = now; px += (tx - px) * 0.05; draw(); };
+  const move = e => { if (e.pointerType !== 'touch') tx = (e.clientX / innerWidth) * 2 - 1; };
+  const size = new ResizeObserver(measure); size.observe(canvas);
+  // Only animate while the illustration is on screen.
   const seen = new IntersectionObserver(([e]) => { cancelAnimationFrame(raf); if (e.isIntersecting && !still) raf = requestAnimationFrame(loop); });
-  seen.observe(hero);
+  seen.observe(canvas);
   if (!still) addEventListener('pointermove', move, { passive: true });
   measure();
-  canvas.classList.add('ready');
-
+  canvas.parentElement.classList.add('ready');
   return () => {
     cancelAnimationFrame(raf); size.disconnect(); seen.disconnect(); removeEventListener('pointermove', move);
-    scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
-    pmrem.dispose(); renderer.dispose();
+    scene.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); renderer.dispose();
   };
 }
 
@@ -133,10 +184,10 @@ export default function Scene() {
   const ref = useRef(null);
   useEffect(() => {
     let stop, gone = false;
-    start(ref.current, ref.current.closest('.hero'))
-      .then(fn => { if (gone) fn(); else stop = fn; })
-      .catch(() => {}); // No WebGL: the page works the same without the tiles.
+    start(ref.current).then(fn => { if (gone) fn(); else stop = fn; }).catch(() => {}); // No WebGL: the still image stays.
     return () => { gone = true; stop?.(); };
   }, []);
-  return <canvas className="scene" ref={ref} aria-hidden="true" />;
+  return <div className="iso" role="img" aria-label="A team gathered around a laptop showing Chandhru’s résumé and app results">
+    <img src="./hero.webp" alt="" /><canvas ref={ref} />
+  </div>;
 }
