@@ -123,7 +123,7 @@ const paint = {
 };
 
 export const order = ['lock', 'school', 'exam', 'clinic', 'voice'];
-export function screen(name) {
-  const c = document.createElement('canvas'); c.width = tablets[name] ? TW : W; c.height = tablets[name] ? TH : H;
-  const g = c.getContext('2d'); paint[name](g, kit(g)); return c;
+export function screen(name, scale = 1) {
+  const c = document.createElement('canvas'); c.width = (tablets[name] ? TW : W) * scale; c.height = (tablets[name] ? TH : H) * scale;
+  const g = c.getContext('2d'); g.scale(scale, scale); paint[name](g, kit(g)); return c;
 }

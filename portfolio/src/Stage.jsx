@@ -15,7 +15,12 @@ function layout(root) {
   const side = beside.matches, top = BAR + 10, bottom = side ? vh - 12 : vh - 24 - text - 12;
   const fits = small.matches ? !root.classList.contains('failed') && text <= vh - BAR - 24 && bottom - top >= 120 : text <= vh - 110;
   root.classList.toggle('flat', !fits);
-  return { side, top, bottom };
+  // Pixels per scene unit, then share the leftover height: a little above the devices, between them and the text, and below.
+  const vw = root.clientWidth, px = Math.min((bottom - top) / UNITS, vw * (side ? 0.38 : 0.94) / 19, vh / 36), free = side ? 0 : bottom - top - UNITS * px;
+  const center = side ? (top + bottom) / 2 : top + free * 0.2 + UNITS * px / 2;
+  const under = Math.round(top + UNITS * px + free * 0.45 + 12); // Where the text starts in portrait; it scrolls away behind the devices.
+  root.style.setProperty('--text', `${under}px`);
+  return { side, px, center, under: small.matches && !side ? under : 0 };
 }
 
 // The pinned 3D iPhone (an iPad with an iPhone beside it for some projects). Scrolling through the chapters turns it, moves it
@@ -24,8 +29,9 @@ async function start(root, canvas) {
   const THREE = await import('three');
   await document.fonts?.ready;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lite = small.matches, pause = () => new Promise(r => setTimeout(r)); // Phones get smaller textures and simpler materials.
   const chapters = [...root.querySelectorAll('.chapter')];
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(26, 1, 15, 500);
@@ -47,13 +53,19 @@ async function start(root, canvas) {
     s.lineTo(-x + r, y); s.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI); s.lineTo(-x, -y + r); s.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5); return s;
   };
   const solid = (w, h, d, r, b) => new THREE.ExtrudeGeometry(rounded(w - b * 2, h - b * 2, r - b), { depth: d - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 8, curveSegments: 28 }).translate(0, 0, -(d - b * 2) / 2);
-  const phys = o => new THREE.MeshPhysicalMaterial(o);
+  const phys = o => new THREE.MeshPhysicalMaterial(lite ? { ...o, clearcoat: 0 } : o);
   const titanium = phys({ color: '#8b909c', metalness: 1, roughness: 0.27 }), dark = phys({ color: '#0a0909', metalness: 0.2, roughness: 0.12, clearcoat: 1 });
   const backGlass = phys({ color: '#3a3f4b', metalness: 0.75, roughness: 0.36, clearcoat: 0.5, clearcoatRoughness: 0.3 });
   const bump = phys({ color: '#343944', metalness: 0.4, roughness: 0.22, clearcoat: 1 }), lens = phys({ color: '#0b1020', metalness: 0.6, roughness: 0.04, clearcoat: 1 }), seam = phys({ color: '#5b606c', metalness: 0.7, roughness: 0.5 });
   const engraving = phys({ color: '#c3cad8', metalness: 1, roughness: 0.18, transparent: true });
-  const paintOn = n => { const t = new THREE.CanvasTexture(screen(n)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
-  const textures = order.map(paintOn), mates = order.map(n => tablets[n] && paintOn(tablets[n]));
+  const paintOn = n => { const t = new THREE.CanvasTexture(screen(n, lite ? 0.5 : 1)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 4 : 16; return t; };
+  // Paint and upload one screen at a time, so scrolling stays smooth while the scene loads.
+  const textures = [], mates = [];
+  for (const n of order) {
+    await pause(); textures.push(paintOn(n)); renderer.initTexture(textures.at(-1));
+    if (tablets[n]) { await pause(); mates[textures.length - 1] = paintOn(tablets[n]); renderer.initTexture(mates.at(-1)); }
+  }
+  await pause();
 
   const PW = 7.15, PH = 14.96, PD = 0.86;
   const add = (g, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
@@ -111,8 +123,9 @@ async function start(root, canvas) {
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(17, 24), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, toneMapped: false })); scene.add(shadow);
   const tint = () => shadow.material.color.set(document.documentElement.dataset.theme === 'light' ? '#26356e' : '#4c6dff'); tint();
 
-  let vw, vh, narrow, side = false, tops, p = 0, spin = 0, vel = 0, drag = null, tx = 0, ty = 0, mx = 0, my = 0, time = 0, intro = still ? 1 : 0, raf = 0, last = 0, index = -1;
-  const target = () => { let s = 0; const y = scrollY; for (let i = 1; i < tops.length; i++) s += clamp((y - tops[i]) / vh + 1); return s; };
+  let vw, vh, under = 0, narrow, side = false, tops, p = 0, spin = 0, vel = 0, drag = null, tx = 0, ty = 0, mx = 0, my = 0, time = 0, intro = still ? 1 : 0, raf = 0, last = 0, index = -1, ratio = Math.min(devicePixelRatio, lite ? 1.75 : 2), slow = 0, skip = false;
+  const shown = [];
+  const target = () => { let s = 0; const y = scrollY; for (let i = 1; i < tops.length; i++) s += clamp((y + under - tops[i]) / (vh - under) + 1); return s; };
 
   const draw = () => {
     const at = Math.min(Math.floor(p), order.length - 1), part = p - at, t = ease(clamp((part - 0.12) / 0.76)), k = Math.min(at + 1, order.length - 1);
@@ -134,33 +147,41 @@ async function start(root, canvas) {
     const now = part > 0.5 ? k : at;
     if (now !== index) { index = now; slate.g.visible = isPad(now); hero.g.visible = !isPad(now); (isPad(now) ? slate : hero).face.emissiveMap = textures[now]; if (isPad(now)) mate.face.emissiveMap = mates[now]; }
     // The iPhone beside the iPad rises in when its chapter settles and drops away before the next turn.
-    const here = isPad(now) ? ease(clamp(1.6 - Math.abs(p - now) * 3.8)) * enter : 0, [px, py] = pose(now), sd = dir(now), drop = (1 - here) * 18;
+    const here = isPad(now) ? ease(clamp(1.6 - Math.abs(p - now) * 3.8)) * enter : 0, [px, py] = pose(now), sd = dir(now), drop = under ? 0 : (1 - here) * 18, grow = under ? Math.max(here, 0.001) : 1; // In portrait they grow in place, clear of the text.
     mate.g.visible = here > 0; pencil.visible = here > 0 && order[now] === 'exam';
-    mate.g.scale.setScalar((narrow ? 0.5 : 0.6) * fit);
+    mate.g.scale.setScalar((narrow ? 0.5 : 0.6) * fit * grow);
     mate.g.position.set(px + sd * 5.5 * fit, py - (narrow ? 5 : 6.6) * fit - drop + Math.sin(time * 0.9 + 1) * 0.12, 2.2);
     mate.g.rotation.set(0.05 + my * 0.08, sd * -0.2 + mx * 0.16 + spin, 0);
-    pencil.scale.setScalar((narrow ? 0.8 : 1) * fit); pencil.position.set(px - 2.2 * fit, py - (narrow ? 6.5 : 7.2) * fit - drop * 1.2 + Math.sin(time * 0.8) * 0.12, 1.6); pencil.rotation.set(0, 0.2, -1.42);
-    chapters.forEach((c, i) => c.style.setProperty('--o', still ? 1 : clamp(1.35 - Math.abs(p - i) * 3.2)));
+    pencil.scale.setScalar((narrow ? 0.8 : 1) * fit * grow); pencil.position.set(px - 2.2 * fit, py - (narrow ? 6.5 : 7.2) * fit - drop * 1.2 + Math.sin(time * 0.8) * 0.12, 1.6); pencil.rotation.set(0, 0.2, -1.42);
+    chapters.forEach((c, i) => { const d = Math.abs(p - i), o = still || under ? 1 : +clamp(1.35 - d * 3.2).toFixed(2); if (o !== shown[i]) c.style.setProperty('--o', shown[i] = o); });
     renderer.render(scene, camera);
   };
   const measure = () => {
     const room = layout(root); vw = canvas.clientWidth; vh = canvas.clientHeight; if (!vw) return;
-    narrow = small.matches; side = narrow && room.side; tops = chapters.map(c => c.getBoundingClientRect().top + scrollY);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(vw, vh, false); camera.aspect = vw / vh;
+    narrow = small.matches; side = narrow && room.side; under = room.under; tops = chapters.map(c => c.getBoundingClientRect().top + scrollY);
+    renderer.setPixelRatio(ratio); renderer.setSize(vw, vh, false); camera.aspect = vw / vh;
     let tall = Math.max(26.7, 28.7 * vh / vw); camera.position.set(0, 0, 0);
     if (narrow) { // Scale and shift the camera so the devices fill the free space: above the text, or beside it in landscape.
-      const px = Math.min((room.bottom - room.top) / UNITS, vw * (side ? 0.38 : 0.94) / 19, vh / 36);
-      tall = vh / px; camera.position.x = side ? -vw * 0.3 / px : 0; camera.position.y = 10.9 - (vh - room.top - room.bottom) / 2 / px;
+      const { px, center } = room;
+      tall = vh / px; camera.position.x = side ? -vw * 0.3 / px : 0; camera.position.y = 10.9 - (vh / 2 - center) / px;
     }
     camera.position.z = tall / 2 / Math.tan(THREE.MathUtils.degToRad(13)); camera.updateProjectionMatrix();
     p = target(); draw();
   };
   const loop = now => {
-    raf = requestAnimationFrame(loop); const dt = Math.min((now - last) / 1000, 0.05); last = now; time += dt; intro = Math.min(1, intro + dt / 1.7);
+    raf = requestAnimationFrame(loop);
+    // Phones: when nothing but the idle float moves, half the frames are enough.
+    const idle = lite && intro === 1 && drag === null && Math.abs(vel) < 0.001 && Math.abs(target() - p) < 0.002;
+    if (idle && (skip = !skip)) return;
+    const gap = now - last, dt = Math.min(gap / 1000, 0.05); last = now;
+    // Lower the resolution a step if the phone cannot keep up while moving.
+    if (lite && !idle && gap < 250) { slow = Math.max(0, slow + (gap > 24 ? 1 : -1)); if (slow > 20 && ratio > 1.25) { slow = 0; ratio = Math.max(1.25, ratio - 0.25); renderer.setPixelRatio(ratio); } }
+     time += dt; intro = Math.min(1, intro + dt / 1.7);
     p += (target() - p) * Math.min(1, dt * 7); mx += (tx - mx) * 0.06; my += (ty - my) * 0.06;
     if (!drag) { spin += vel; vel *= 0.93; const rest = Math.round(spin / (Math.PI * 2)) * Math.PI * 2; if (Math.abs(vel) < 0.02) spin += (rest - spin) * 0.045; }
     draw();
   };
+  try { await renderer.compileAsync(scene, camera); } catch {} // Build shaders without blocking the page.
   const move = e => { if (e.pointerType !== 'touch') { tx = (e.clientX / innerWidth) * 2 - 1; ty = (e.clientY / innerHeight) * 2 - 1; } if (drag !== null) { vel = (e.clientX - drag) * 0.009; spin += vel; drag = e.clientX; if (still) draw(); } };
   const down = e => { drag = e.clientX; vel = 0; canvas.setPointerCapture(e.pointerId); }, up = () => { drag = null; };
   const onScroll = () => { if (still) { p = Math.round(target()); draw(); } };
