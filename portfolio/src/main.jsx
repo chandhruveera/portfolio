@@ -118,7 +118,7 @@ function App() {
           <p className="lead">I build and maintain production iOS apps in Swift, SwiftUI and UIKit for education, healthcare and business. I currently own iOS modules and performance on SchoolChimes.</p>
           <div className="acts"><a className="btn" href="#contact">Get in touch</a><a className="btn line" href={me.resume} download><Download size={18} />Download résumé</a></div>
         </div>
-        <figure className="photo"><img src="./chandhru.jpg" width="720" height="900" alt="Chandhru Veeramalai" fetchPriority="high" /><figcaption><i />Open to iOS roles</figcaption></figure>
+        <figure className="photo"><img src="./chandhru.webp" width="1000" height="1250" alt="Chandhru Veeramalai" fetchPriority="high" /><figcaption><i />Open to iOS roles</figcaption></figure>
         <dl className="facts">{facts.map(f => <div key={f.label}><dt>{f.label}</dt><dd>{f.text || <Count to={f.to} suffix={f.suffix} />}</dd></div>)}</dl>
       </section>
 
